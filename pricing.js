@@ -34,7 +34,10 @@ const DEFAULT_PRICING = {
     'openai:gpt-image-1':                 { default: 0.04 },
     'openai:gpt-image-1-mini':            { default: 0.02 },
     'openai:gpt-image-2.5-sunburst':      { default: 0.04 },
-    'openai:gpt-image-2.5-flare':         { default: 0.02 }
+    'openai:gpt-image-2.5-flare':         { default: 0.02 },
+    // 2.6 (Nov 2026): assumed same tier as 2.5 until a real invoice says otherwise.
+    'openai:gpt-image-2.6-sunburst':      { default: 0.04 },
+    'openai:gpt-image-2.6-flare':         { default: 0.02 }
   }
 };
 
@@ -45,6 +48,16 @@ function load() {
   try {
     cache = JSON.parse(fs.readFileSync(PRICING_FILE, 'utf8'));
     if (!cache.rates) cache.rates = {};
+    // Models added to the defaults after pricing.json was seeded would
+    // otherwise show as $0. Fill in only the missing ones — never overwrite
+    // a rate someone has already corrected in the file.
+    const missing = Object.keys(DEFAULT_PRICING.rates).filter(k => !(k in cache.rates));
+    if (missing.length) {
+      missing.forEach(k => { cache.rates[k] = DEFAULT_PRICING.rates[k]; });
+      try { fs.writeFileSync(PRICING_FILE, JSON.stringify(cache, null, 2), 'utf8'); }
+      catch (err) { console.warn('[pricing] could not add new model rates:', err.message); }
+      console.log('[pricing] added default rates for:', missing.join(', '));
+    }
   } catch (e) {
     if (e.code !== 'ENOENT') console.warn('[pricing] could not read table, using defaults:', e.message);
     cache = DEFAULT_PRICING;
