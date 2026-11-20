@@ -467,7 +467,7 @@ footer span { color: var(--gold); }
       <div class="hero-card"><div class="hero-card-icon">🖼</div><div class="hero-card-title">Image In → Image Out</div><div class="hero-card-sub">Real edits, not just text briefs</div></div>
       <div class="hero-card"><div class="hero-card-icon">📚</div><div class="hero-card-title">Approved Prompts</div><div class="hero-card-sub">Editable team prompt library</div></div>
       <div class="hero-card"><div class="hero-card-icon">✨</div><div class="hero-card-title">Gemini Engine</div><div class="hero-card-sub">Gemini 2.5 Flash Image</div></div>
-      <div class="hero-card"><div class="hero-card-icon">🤖</div><div class="hero-card-title">OpenAI Engine</div><div class="hero-card-sub">gpt-image-1 edits</div></div>
+      <div class="hero-card"><div class="hero-card-icon">🤖</div><div class="hero-card-title">OpenAI Engine</div><div class="hero-card-sub">GPT Image 2.5 / 2.6 edits</div></div>
     </div>
   </div>
 </section>
@@ -741,14 +741,14 @@ footer span { color: var(--gold); }
 </div>
 
 <footer>
-  <p>✦ VISUALOOM AI — Jewellery Image Generator &nbsp;·&nbsp; <span>Gemini 2.5 Flash Image</span> &amp; <span>OpenAI gpt-image-1</span> &nbsp;·&nbsp; API keys secured on the server</p>
+  <p>✦ VISUALOOM AI — Jewellery Image Generator &nbsp;·&nbsp; <span>Gemini 2.5 Flash Image</span> &amp; <span>OpenAI GPT Image</span> &nbsp;·&nbsp; API keys secured on the server</p>
 </footer>
 
 <script>
 // ═══ Config ═══
 // Model names & which engines are configured come from the backend (/api/config).
 // API keys live in server env only — the browser never handles them.
-let MODELS = { gemini: 'gemini-2.5-flash-image', openai: 'gpt-image-1' };
+let MODELS = { gemini: 'gemini-2.5-flash-image', openai: 'gpt-image-2.5-sunburst' };
 let ENGINE_AVAILABLE = { gemini: true, openai: true };
 let GEMINI_MODELS = [];             // [{id,label,hint}] selectable options from the server
 let GEMINI_SIZES = [];              // [{id,label,hint}] selectable output resolutions
@@ -972,6 +972,12 @@ function populateOpenaiModelPicker() {
     o.title = m.hint || '';
     sel.appendChild(o);
   });
+  // A remembered choice that's no longer offered (e.g. a removed model) is
+  // dropped, so the user has to pick a current one instead.
+  if (S.openaiModel && !OPENAI_MODELS.some(m => m.id === S.openaiModel)) {
+    S.openaiModel = '';
+    try { localStorage.removeItem('gem_openai_model'); } catch (e) {}
+  }
   sel.value = S.openaiModel || '';
 }
 

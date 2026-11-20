@@ -270,7 +270,7 @@ function sanitizeLibrary(body) {
 
 // Model ids (override via env if the providers rename them)
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash-image';
-const OPENAI_MODEL = process.env.OPENAI_MODEL || 'gpt-image-1';
+const OPENAI_MODEL = process.env.OPENAI_MODEL || 'gpt-image-2.5-sunburst';
 
 // Output resolution for Gemini image models: "1K", "2K" or "4K" (Pro supports up to 4K).
 // 2K gives sharp, zoom-friendly detail at a reasonable file size.
@@ -317,12 +317,8 @@ const GEMINI_MODEL_IDS = GEMINI_MODEL_OPTIONS.map(m => m.id);
 // + editing, which this app always uses) per OpenAI's API reference. The 2.6
 // models (released Nov 2026) were added on the assumption they do too —
 // verify with a test generation before relying on them. gpt-image-1 and
-// gpt-image-1-mini are being phased out in favour of the 2.5 models (exact
-// shutdown date unconfirmed as of writing — check platform.openai.com/docs
-// /deprecations before removing the older ones outright).
+// gpt-image-1-mini were removed from the list (being phased out by OpenAI).
 const OPENAI_MODEL_OPTIONS = [
-  { id: 'gpt-image-1', label: 'GPT Image 1', hint: 'Current default — being deprecated, migrate when convenient' },
-  { id: 'gpt-image-1-mini', label: 'GPT Image 1 Mini', hint: 'Cheaper/faster — also being deprecated' },
   { id: 'gpt-image-2.6-sunburst', label: 'GPT Image 2.6 Sunburst', hint: 'Newest (Nov 2026) — highest quality, most consistent edits' },
   { id: 'gpt-image-2.6-flare', label: 'GPT Image 2.6 Flare', hint: 'Newest (Nov 2026) — fastest, as little as ~6s per image' },
   { id: 'gpt-image-2.5-sunburst', label: 'GPT Image 2.5 Sunburst', hint: 'Most capable — generation and editing' },
