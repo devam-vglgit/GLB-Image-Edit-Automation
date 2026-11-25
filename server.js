@@ -251,11 +251,35 @@ async function fetchWithRetry(url, opts) {
   for (let attempt = 0; ; attempt++) {
     const resp = await fetch(url, opts);
     if (resp.ok || (resp.status !== 429 && resp.status !== 503) || attempt >= RETRY_MAX) return resp;
+    // OpenAI also uses 429 for "account out of credit/quota". Waiting won't
+    // fix that, so stop retrying and let the caller report it straight away.
+    if (resp.status === 429) {
+      const peek = await resp.clone().json().catch(() => ({}));
+      if (isQuotaExhausted(peek)) return resp;
+    }
     const retryAfterHeader = Number(resp.headers.get('retry-after'));
     const wait = retryAfterHeader > 0 ? retryAfterHeader * 1000 : RETRY_BASE_MS * Math.pow(2, attempt);
     console.warn(`[rate-limit] status ${resp.status}, retry ${attempt + 1}/${RETRY_MAX} in ${wait}ms`);
     await new Promise(r => setTimeout(r, wait));
   }
+}
+
+function isQuotaExhausted(body) {
+  const err = body && body.error;
+  return !!err && (err.code === 'insufficient_quota' || err.type === 'insufficient_quota');
+}
+
+// User-facing text for a provider 429. Includes the provider's own reason,
+// since "rate limited" and "out of credit" share the status code but need
+// completely different fixes.
+function rateLimitMessage(provider, body) {
+  const detail = body?.error?.message || '';
+  if (isQuotaExhausted(body)) {
+    return `${provider} account has run out of credit or hit its spending limit — waiting will not help. ` +
+           'An admin needs to add billing / raise the limit on the provider dashboard.' + (detail ? ` (${provider}: ${detail})` : '');
+  }
+  return `${provider} rate limit reached — retried automatically but still limited. Try again shortly, or slow down the batch.` +
+         (detail ? ` (${provider}: ${detail})` : '');
 }
 
 function sanitizeLibrary(body) {
@@ -685,7 +709,7 @@ async function generateGemini(imageDataUrl, prompt, model, size, temperature, re
   if (!resp.ok) {
     const e = await resp.json().catch(() => ({}));
     const msg = resp.status === 429
-      ? 'Gemini rate limit reached — retried automatically but still limited. Try again shortly, or slow down the batch.'
+      ? rateLimitMessage('Gemini', e)
       : (e.error?.message || `Gemini API error ${resp.status}`);
     throw httpErr(resp.status, msg);
   }
@@ -750,7 +774,7 @@ async function generateOpenAI(imageDataUrl, prompt, ratio, model, fidelity, refe
   if (!resp.ok) {
     const e = await resp.json().catch(() => ({}));
     const msg = resp.status === 429
-      ? 'OpenAI rate limit reached — retried automatically but still limited. Try again shortly, or slow down the batch.'
+      ? rateLimitMessage('OpenAI', e)
       : (e.error?.message || `OpenAI API error ${resp.status}`);
     throw httpErr(resp.status, msg);
   }
