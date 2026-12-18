@@ -247,9 +247,50 @@ function writeLibraryToFiles(lib) {
 // that image outright.
 const RETRY_MAX = Number(process.env.GEMINI_RETRY_MAX) || 4;
 const RETRY_BASE_MS = Number(process.env.GEMINI_RETRY_BASE_MS) || 2000;
+
+// Network failures while CONNECTING (the request never reached the provider,
+// so nothing was generated or billed) are retried once. Failures after the
+// request was sent — e.g. no reply within Node's 5-minute header timeout —
+// are not retried: the provider may already be working on (and charging for)
+// that image, and a second 5-minute wait would just double the delay.
+const NET_RETRY_MAX = 1;
+const NET_RETRY_CODES = new Set([
+  'ETIMEDOUT', 'ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ENETUNREACH', 'EHOSTUNREACH',
+  'UND_ERR_CONNECT_TIMEOUT'
+]);
+function netErrCode(e) { return (e && e.cause && e.cause.code) || (e && e.code) || ''; }
+
+// Turn a raw "fetch failed" into a user-safe message naming the provider.
+// Never includes the URL — the Gemini URL carries the API key.
+function networkError(url, e) {
+  const provider = /openai\.com/.test(url) ? 'OpenAI' : 'Gemini';
+  const code = netErrCode(e);
+  if (code === 'UND_ERR_HEADERS_TIMEOUT' || code === 'UND_ERR_BODY_TIMEOUT') {
+    return httpErr(504, `${provider} took too long to respond (over 5 minutes). Try again, or use a faster model.`);
+  }
+  if (NET_RETRY_CODES.has(code) || code === 'ECONNRESET' || code === 'UND_ERR_SOCKET') {
+    return httpErr(504, `Couldn't reach ${provider} from the server (network ${code}) — retried, still failing. Try again shortly.`);
+  }
+  return e;   // not a network problem — let the generic handler deal with it
+}
+
 async function fetchWithRetry(url, opts) {
+  let netRetries = 0;
   for (let attempt = 0; ; attempt++) {
-    const resp = await fetch(url, opts);
+    let resp;
+    try {
+      resp = await fetch(url, opts);
+    } catch (e) {
+      const code = netErrCode(e);
+      if (NET_RETRY_CODES.has(code) && netRetries < NET_RETRY_MAX) {
+        netRetries++;
+        console.warn(`[network] ${code} reaching provider, retry ${netRetries}/${NET_RETRY_MAX} in ${RETRY_BASE_MS}ms`);
+        await new Promise(r => setTimeout(r, RETRY_BASE_MS));
+        attempt--;   // a network retry doesn't use up a rate-limit retry
+        continue;
+      }
+      throw networkError(url, e);
+    }
     if (resp.ok || (resp.status !== 429 && resp.status !== 503) || attempt >= RETRY_MAX) return resp;
     // OpenAI also uses 429 for "account out of credit/quota". Waiting won't
     // fix that, so stop retrying and let the caller report it straight away.
